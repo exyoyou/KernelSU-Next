@@ -5,8 +5,7 @@ name: YouYou Upstream Sync
 # - A new upstream release tag (vX.Y.Z on upstream/dev) is merged first, on its
 #   own, and the merge commit is tagged `youyou-vX.Y.Z`. That tag push makes
 #   youyou-release.yml build and publish a formal Release.
-# - Then upstream/dev is merged. The branch push makes youyou-release.yml
-#   publish a pre-release build.
+# - Then upstream/dev is merged and pushed (no build, no release).
 # - On a merge conflict nothing is pushed for that step: an issue labelled
 #   `upstream-conflict` is opened and the run fails (GitHub emails the failure).
 #   Resolve locally, push, and the next run closes the issue.
