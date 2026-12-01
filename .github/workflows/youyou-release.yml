@@ -1,10 +1,10 @@
 name: YouYou Release
 
-# Fork-only workflow (kept in its own file so upstream merges never touch it).
-# - Push tag `youyou-vX.Y.Z` -> formal release "YouYouSU-Next vX.Y.Z" (latest)
-#   (created by youyou-upstream-sync.yml when an upstream release merges cleanly)
-# - Manual run on a branch   -> build only, APKs kept as run artifacts, no release
-# Branch pushes do not trigger it: no pre-releases.
+# 仅本 fork 使用的 workflow（单独成文件，合并上游时不会被改动）。
+# - 推送标签 `youyou-vX.Y.Z` -> 发布正式版 "YouYouSU-Next vX.Y.Z"（标记为 Latest）
+#   （标签由 youyou-upstream-sync.yml 在上游正式版无冲突合并后创建）
+# - 在分支上手动运行         -> 只构建，APK 保存在本次运行的 Artifacts 里，不发布
+# 推送分支不会触发它：不发预发布版本。
 
 on:
   push:
@@ -39,7 +39,7 @@ jobs:
           mkdir -p release
           find out -name '*.apk' -exec cp {} release/ \;
           ls -l release
-          # YouYouSU-Next_<versionName>_<versionCode>-release.apk
+          # APK 文件名格式：YouYouSU-Next_<versionName>_<versionCode>-release.apk
           APK=$(ls release/*.apk | grep -v spoofed | head -n1)
           BASE=$(basename "$APK" -release.apk)
           BASE=${BASE#YouYouSU-Next_}
@@ -58,6 +58,6 @@ jobs:
           prerelease: false
           make_latest: true
           body: |
-            Automated build from `${{ github.ref_name }}` @ ${{ github.sha }}
-            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            自动构建自 `${{ github.ref_name }}` @ ${{ github.sha }}
+            运行记录：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           files: release/*.apk

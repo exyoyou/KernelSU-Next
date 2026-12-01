@@ -1,20 +1,20 @@
 name: YouYou Upstream Sync
 
-# Fork-only workflow: periodically merge upstream KernelSU-Next into `youyou`.
+# 仅本 fork 使用的 workflow：定时把上游 KernelSU-Next 合并进 `youyou`。
 #
-# - A new upstream release tag (vX.Y.Z on upstream/dev) is merged first, on its
-#   own, and the merge commit is tagged `youyou-vX.Y.Z`. That tag push makes
-#   youyou-release.yml build and publish a formal Release.
-# - Then upstream/dev is merged and pushed (no build, no release).
-# - On a merge conflict nothing is pushed for that step: an issue labelled
-#   `upstream-conflict` is opened and the run fails (GitHub emails the failure).
-#   Resolve locally, push, and the next run closes the issue.
+# - 上游有新的正式版标签（upstream/dev 上的 vX.Y.Z）时，先单独合并该标签，
+#   并给这个合并提交打上 `youyou-vX.Y.Z` 标签。推送该标签会触发
+#   youyou-release.yml 构建并发布正式 Release。
+# - 然后合并 upstream/dev 并推送（不构建、不发布）。
+# - 合并冲突时这一步什么都不推送：开一个带 `upstream-conflict` 标签的 issue，
+#   并让本次运行失败（GitHub 会发邮件通知）。在本地解决冲突并推送后，
+#   下一次运行会自动关闭该 issue。
 #
-# Requirements (see docs/YOUYOU_TROUBLESHOOTING.md):
-# - `youyou` is the repository's default branch (schedules only run there).
-# - Secret SYNC_TOKEN: PAT with Contents + Workflows read/write on this repo.
-#   GITHUB_TOKEN pushes neither trigger other workflows nor may touch
-#   .github/workflows files.
+# 前提条件（见 docs/YOUYOU_TROUBLESHOOTING.md）：
+# - `youyou` 是仓库的默认分支（定时任务只在默认分支上运行）。
+# - Secret SYNC_TOKEN：对本仓库有 Contents + Workflows 读写权限的 PAT。
+#   用 GITHUB_TOKEN 推送既不会触发其他 workflow，也不能修改
+#   .github/workflows 下的文件。
 
 on:
   schedule:
@@ -45,7 +45,7 @@ jobs:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           if [ -z "$SYNC_TOKEN" ]; then
-            echo "::error::Secret SYNC_TOKEN is not set (PAT with Contents + Workflows read/write)."
+            echo "::error::未设置 Secret SYNC_TOKEN（需要有 Contents + Workflows 读写权限的 PAT）。"
             exit 1
           fi
 
@@ -72,7 +72,7 @@ jobs:
           PUSH_TAGS=()
           CHANGED=false
 
-          # Merge $1 into HEAD; on conflict record the details and return 1.
+          # 把 $1 合并进 HEAD；冲突时记录详情并返回 1。
           try_merge() {
             local target=$1 msg=$2
             if git merge --no-ff --no-edit -m "$msg" "$target"; then
@@ -99,42 +99,42 @@ jobs:
             echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
           }
 
-          # 1) Latest formal upstream release reachable from upstream/dev.
+          # 1) upstream/dev 历史上最新的上游正式版。
           LATEST=$(git tag --merged "$UP" --list 'v*' --sort=-v:refname \
                    | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)
-          echo "Latest upstream release: ${LATEST:-none}"
+          echo "上游最新正式版：${LATEST:-无}"
 
           if [ -n "$LATEST" ] && ! git merge-base --is-ancestor "$LATEST" HEAD; then
-            if ! try_merge "$LATEST" "Merge upstream release $LATEST into $BRANCH"; then
+            if ! try_merge "$LATEST" "合并上游正式版 $LATEST 到 $BRANCH"; then
               echo "conflict=true" >> "$GITHUB_OUTPUT"
               finish
               exit 0
             fi
           fi
 
-          # Tag the merge commit whose second parent is exactly the release
-          # commit (made above, or by hand with `git merge vX.Y.Z`).
+          # 找到第二个父提交正好是该正式版提交的合并提交并打标签
+          # （上面自动合并的，或手动 `git merge vX.Y.Z` 合并的都行）。
           if [ -n "$LATEST" ]; then
             REL="youyou-$LATEST"
             if git rev-parse -q --verify "refs/tags/$REL" >/dev/null; then
-              echo "$REL already exists"
+              echo "$REL 已存在"
             else
               TAG_COMMIT=$(git rev-parse "$LATEST^{commit}")
               for c in $(git rev-list --first-parent --merges HEAD "^$UP"); do
                 if [ "$(git rev-parse "$c^2")" = "$TAG_COMMIT" ]; then
                   git tag -a "$REL" -m "YouYouSU-Next $LATEST" "$c"
                   PUSH_TAGS+=("$REL")
-                  echo "Tagged $REL at $c"
+                  echo "已在 $c 上打标签 $REL"
                   break
                 fi
               done
             fi
           fi
 
-          # 2) Upstream development head.
+          # 2) 上游开发分支的最新提交。
           if ! git merge-base --is-ancestor "$UP" HEAD; then
             UP_SHA=$(git rev-parse --short "$UP")
-            if ! try_merge "$UP" "Merge upstream $UPSTREAM_BRANCH ($UP_SHA) into $BRANCH"; then
+            if ! try_merge "$UP" "合并上游 $UPSTREAM_BRANCH ($UP_SHA) 到 $BRANCH"; then
               echo "conflict=true" >> "$GITHUB_OUTPUT"
               finish
               exit 0
@@ -150,7 +150,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for n in $(gh issue list --label "$CONFLICT_LABEL" --state open --json number --jq '.[].number'); do
-            gh issue close "$n" --comment "Upstream merged cleanly into \`$BRANCH\` (run ${{ github.run_id }}). Closing."
+            gh issue close "$n" --comment "上游已无冲突合并进 \`$BRANCH\`（运行 ${{ github.run_id }}），关闭此 issue。"
           done
 
       - name: Report conflict
@@ -163,7 +163,7 @@ jobs:
         run: |
           OPEN=$(gh issue list --label "$CONFLICT_LABEL" --state open --json number --jq 'length')
           if [ "$OPEN" != "0" ]; then
-            echo "::warning::Merge of $TARGET still conflicts; an open '$CONFLICT_LABEL' issue already exists, not notifying again."
+            echo "::warning::合并 $TARGET 仍有冲突；已有未关闭的 '$CONFLICT_LABEL' issue，不再重复通知。"
             exit 0
           fi
 
@@ -173,35 +173,35 @@ jobs:
           esac
 
           gh label create "$CONFLICT_LABEL" --color B60205 \
-            --description "Automatic upstream merge needs manual resolution" --force
+            --description "自动合并上游出现冲突，需要手动解决" --force
 
           BODY=$(cat <<EOF
-          Automatic merge of \`$TARGET\` into \`$BRANCH\` hit conflicts. Nothing was pushed for this step.
+          自动把 \`$TARGET\` 合并进 \`$BRANCH\` 时出现冲突，这一步没有推送任何内容。
 
-          **Conflicting files**
+          **冲突文件**
           \`\`\`
           $FILES
           \`\`\`
 
-          **Resolve locally**
+          **在本地解决**
           \`\`\`sh
           git fetch upstream --tags
           git switch $BRANCH && git pull
           $MERGE_CMD
-          # fix conflicts (remember: new files under com/rifsxd/ksunext -> com/youyousu/homeyouyou)
+          # 解决冲突（注意：上游在 com/rifsxd/ksunext 下新增的文件要移到 com/youyousu/homeyouyou）
           git add -A && git commit
           git push
           \`\`\`
-          Merging the release tag itself (\`git merge vX.Y.Z\`) lets the next sync run tag it and publish a formal release.
-          The next sync run closes this issue once upstream merges cleanly.
+          如果冲突出在正式版上，请直接合并该标签（\`git merge vX.Y.Z\`），下一次同步会给它打标签并发布正式版。
+          上游能无冲突合并后，下一次同步会自动关闭此 issue。
 
-          Run: $RUN_URL
-          See docs/YOUYOU_TROUBLESHOOTING.md
+          运行记录：$RUN_URL
+          详见 docs/YOUYOU_TROUBLESHOOTING.md
           EOF
           )
-          gh issue create --title "Upstream merge conflict: $TARGET" \
+          gh issue create --title "上游合并冲突：$TARGET" \
             --label "$CONFLICT_LABEL" --assignee "${{ github.repository_owner }}" \
             --body "$BODY"
 
-          echo "::error::Merge of $TARGET conflicts; issue opened."
+          echo "::error::合并 $TARGET 出现冲突，已开 issue。"
           exit 1
