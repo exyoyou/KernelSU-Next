@@ -140,46 +140,72 @@ fun SuperUserScreen(navigator: DestinationsNavigator) {
     ) { innerPadding ->
         val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
-        PullToRefreshBox(
-            modifier = Modifier.padding(innerPadding),
-            onRefresh = {
-                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                scope.launch { viewModel.fetchAppList() }
-            },
-            isRefreshing = viewModel.isRefreshing
-        ) {
-            val scrollState = LocalScrollState.current
-            val navBarEnabled = LocalNavBarEnabled.current
-            val isNavBarHidden = (scrollState?.isScrollingDown?.value ?: false) || (navBarEnabled?.value == false)
-            val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (isNavBarHidden) 0.dp else 112.dp
+        Column(modifier = Modifier.padding(innerPadding)) {
+            // 多用户时按用户分标签，默认选中管理器所在的用户；只有一个用户时不显示
+            val users = SuperUserViewModel.users
+            if (users.size > 1) {
+                val selectedIndex = users.indexOfFirst { it.id == viewModel.selectedUserId }.coerceAtLeast(0)
+                ScrollableTabRow(
+                    selectedTabIndex = selectedIndex,
+                    edgePadding = 16.dp,
+                    containerColor = Color.Transparent,
+                ) {
+                    users.forEachIndexed { index, user ->
+                        Tab(
+                            selected = index == selectedIndex,
+                            onClick = { viewModel.selectedUserId = user.id },
+                            text = {
+                                Text(
+                                    (user.name ?: stringResource(R.string.superuser_user_unnamed)) +
+                                        " (${user.id})"
+                                )
+                            },
+                        )
+                    }
+                }
+            }
 
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .let { modifier ->
-                        if (bottomBarScrollConnection != null) {
-                            modifier
-                                .nestedScroll(bottomBarScrollConnection)
-                                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        } else {
-                            modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-                        }
-                    },
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 16.dp,
-                    end = 16.dp,
-                    bottom = 16.dp + navBarPadding
-                )
+            PullToRefreshBox(
+                modifier = Modifier.weight(1f),
+                onRefresh = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    scope.launch { viewModel.fetchAppList() }
+                },
+                isRefreshing = viewModel.isRefreshing
             ) {
-                items(
-                    viewModel.appList.filter { it.displayIdentifier != ksuApp.packageName },
-                    key = { it.displayIdentifier + it.uid }
-                ) { app ->
-                    AppItem(app) {
-                        navigator.navigate(AppProfileScreenDestination(app))
+                val scrollState = LocalScrollState.current
+                val navBarEnabled = LocalNavBarEnabled.current
+                val isNavBarHidden = (scrollState?.isScrollingDown?.value ?: false) || (navBarEnabled?.value == false)
+                val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + if (isNavBarHidden) 0.dp else 112.dp
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .let { modifier ->
+                            if (bottomBarScrollConnection != null) {
+                                modifier
+                                    .nestedScroll(bottomBarScrollConnection)
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            } else {
+                                modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                            }
+                        },
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 16.dp,
+                        end = 16.dp,
+                        bottom = 16.dp + navBarPadding
+                    )
+                ) {
+                    items(
+                        viewModel.appList.filter { it.displayIdentifier != ksuApp.packageName },
+                        key = { it.displayIdentifier + it.uid }
+                    ) { app ->
+                        AppItem(app) {
+                            navigator.navigate(AppProfileScreenDestination(app))
+                        }
                     }
                 }
             }

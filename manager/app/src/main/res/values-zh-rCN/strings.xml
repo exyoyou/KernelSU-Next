@@ -76,6 +76,7 @@
   <string name="refresh">刷新</string>
   <string name="show_system_apps">显示系统应用</string>
   <string name="hide_system_apps">隐藏系统应用</string>
+  <string name="superuser_user_unnamed">用户</string>
   <string name="export_log">导出日志</string>
   <string name="safe_mode">安全模式</string>
   <string name="reboot_to_apply">重启后生效</string>

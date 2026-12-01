@@ -52,7 +52,21 @@ class SuperUserViewModel : ViewModel() {
             return appDetail?.packageInfo?.applicationInfo?.loadIcon(context.packageManager)
         }
         private var profileOverrides by mutableStateOf<Map<String, Natives.Profile>>(emptyMap())
+
+        const val PER_USER_RANGE = 100000
+
+        // 管理器自己所在的用户，没有多用户时只显示它
+        val currentUserId: Int = android.os.Process.myUid() / PER_USER_RANGE
+
+        // 设备上的全部用户（id 和名称），由 KsuService 提供
+        var users by mutableStateOf<List<UserEntry>>(emptyList())
+            private set
     }
+
+    data class UserEntry(val id: Int, val name: String?)
+
+    // 当前选中的用户标签
+    var selectedUserId by mutableStateOf(currentUserId)
 
     @Parcelize
     data class AppInfo(
@@ -70,6 +84,9 @@ class SuperUserViewModel : ViewModel() {
 
         val uid: Int
             get() = packageInfo.applicationInfo!!.uid
+
+        val userId: Int
+            get() = uid / PER_USER_RANGE
 
         val isWebViewZygote: Boolean
             get() = special && uid == WEBVIEW_ZYGOTE_UID
@@ -124,7 +141,10 @@ class SuperUserViewModel : ViewModel() {
 
     val appList by derivedStateOf {
         sortedList.map { app ->
-            profileOverrides[app.displayIdentifier]?.let { app.copy(profile = it) } ?: app
+            profileOverrides["${app.displayIdentifier}#${app.uid}"]?.let { app.copy(profile = it) } ?: app
+        }.filter {
+            // 只有一个用户时不分标签，全部显示
+            users.size <= 1 || it.userId == selectedUserId
         }.filter {
             it.label.contains(search, true) || it.displayIdentifier.contains(
                 search,
@@ -138,9 +158,10 @@ class SuperUserViewModel : ViewModel() {
         }
     }
 
-    fun updateAppProfile(packageName: String, newProfile: Natives.Profile) {
+    // 同一个包可能装在多个用户里（uid 不同），缓存按“包名#uid”区分
+    fun updateAppProfile(packageName: String, uid: Int, newProfile: Natives.Profile) {
         profileOverrides = profileOverrides.toMutableMap().apply {
-            put(packageName, newProfile)
+            put("$packageName#$uid", newProfile)
         }
     }
 
@@ -197,8 +218,20 @@ class SuperUserViewModel : ViewModel() {
 
                 withContext(Dispatchers.IO) {
                     val pm = ksuApp.packageManager
-                    val allPackages = IKsuInterface.Stub.asInterface(binder).getPackages(0)
+                    val service = IKsuInterface.Stub.asInterface(binder)
+                    val allPackages = service.getPackages(0)
 
+                    users = try {
+                        val ids = service.userIds
+                        val names = service.userNames
+                        ids.mapIndexed { i, id -> UserEntry(id, names.getOrNull(i)?.ifEmpty { null }) }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "get users failed", e)
+                        emptyList()
+                    }
+                    if (users.isNotEmpty() && users.none { it.id == selectedUserId }) {
+                        selectedUserId = currentUserId
+                    }
 
                     val packages = allPackages.list
 

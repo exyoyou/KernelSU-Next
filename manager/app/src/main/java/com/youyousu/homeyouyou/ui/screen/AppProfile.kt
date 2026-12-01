@@ -155,7 +155,7 @@ fun AppProfileScreen(
                         snackBarHost.showSnackbar(failToUpdateAppProfile.format(appInfo.uid))
                     } else {
                         profile = it
-                        viewModel.updateAppProfile(profileKey, it)
+                        viewModel.updateAppProfile(profileKey, appInfo.uid, it)
                     }
                 }
             },

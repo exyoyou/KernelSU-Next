@@ -7,6 +7,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import coil.Coil
 import coil.ImageLoader
+import coil.map.Mapper
+import coil.request.Options
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.os.Build
+import android.os.Process
 import com.youyousu.homeyouyou.ui.util.LocaleHelper
 import com.youyousu.homeyouyou.ui.util.createRootShellBuilder
 import com.youyousu.homeyouyou.ui.viewmodel.ModuleViewModel
@@ -41,6 +47,7 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
         Coil.setImageLoader(
             ImageLoader.Builder(context)
                 .components {
+                    add(OtherUserIconMapper())
                     add(AppIconKeyer())
                     add(AppIconFetcher.Factory(iconSize, false, context))
                 }
@@ -70,4 +77,28 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
         get() = appViewModelStore
 
 
+}
+
+/**
+ * 其他用户（如用户 10）的应用，图标改用当前用户的 uid 加载。
+ * AppIconLoader 会按 uid 查用户序列号、加用户角标，管理器对不在同一个 profile 组的
+ * 用户没有权限，图标就加载失败（同 tiann/KernelSU#3240）。同一个 apk 在各用户里图标一样，
+ * 用户由超级用户页的标签区分。
+ */
+private class OtherUserIconMapper : Mapper<PackageInfo, PackageInfo> {
+    private val currentUser = Process.myUid() / 100000
+
+    override fun map(data: PackageInfo, options: Options): PackageInfo? {
+        val ai = data.applicationInfo ?: return null
+        if (ai.uid / 100000 == currentUser) return null
+        return PackageInfo().apply {
+            packageName = data.packageName
+            @Suppress("DEPRECATION")
+            versionCode = data.versionCode
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode = data.longVersionCode
+            applicationInfo = ApplicationInfo(ai).apply {
+                uid = currentUser * 100000 + ai.uid % 100000
+            }
+        }
+    }
 }
